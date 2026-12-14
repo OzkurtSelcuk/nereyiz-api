@@ -6,11 +6,6 @@ namespace Nereyiz.Api.Controllers;
 [Route("[controller]")]
 public class HealthController : ControllerBase
 {
-    private static readonly string[] Summaries = new[]
-    {
-        "Healthy", "Sick", "Recovering", "Critical", "Stable"
-    };
-
     [HttpGet(Name = "GetHealthStatus")]
     public IActionResult GetHealthStatus()
     {

@@ -1,0 +1,21 @@
+# Geliştirme için yerel PostgreSQL veritabanı.
+# Başlatmak:  docker compose up -d
+# Durdurmak:  docker compose down
+#
+# Not: Buradaki şifre sadece kendi bilgisayarındaki geliştirme veritabanı içindir.
+# Gerçek (canlı) veritabanının şifresi asla koda yazılmaz.
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: nereyiz-db
+    environment:
+      POSTGRES_DB: nereyiz
+      POSTGRES_USER: nereyiz
+      POSTGRES_PASSWORD: nereyiz_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - nereyiz-db-data:/var/lib/postgresql/data
+
+volumes:
+  nereyiz-db-data:
