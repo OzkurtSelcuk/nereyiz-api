@@ -12,4 +12,19 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<GameRun> GameRuns => Set<GameRun>();
+
+    // Sınıflardan anlaşılamayan tablo ayarları burada yapılır.
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // "Bu oyuncu son bir dakikada kaç oyun başlattı?" sorgusunu hızlandırır.
+        modelBuilder.Entity<GameRun>()
+            .HasIndex(r => new { r.PlayerId, r.StartedAt });
+
+        // Bir oyuncu aynı günün günlük oyununu yalnızca bir kez başlatabilir.
+        // Kuralı veritabanı da bildiği için aynı anda gelen iki istekten biri mutlaka reddedilir.
+        // (Day boş olan typing oyunları bu kurala takılmaz: PostgreSQL boş değerleri birbirine eşit saymaz.)
+        modelBuilder.Entity<GameRun>()
+            .HasIndex(r => new { r.PlayerId, r.Day })
+            .IsUnique();
+    }
 }

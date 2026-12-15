@@ -28,6 +28,9 @@ namespace Nereyiz.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("Day")
+                        .HasColumnType("date");
+
                     b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -37,6 +40,9 @@ namespace Nereyiz.Api.Migrations
                     b.Property<string>("Mode")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Region")
                         .HasColumnType("text");
@@ -48,6 +54,11 @@ namespace Nereyiz.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "Day")
+                        .IsUnique();
+
+                    b.HasIndex("PlayerId", "StartedAt");
 
                     b.ToTable("GameRuns");
                 });

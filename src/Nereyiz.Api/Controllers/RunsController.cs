@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Nereyiz.Api.Data;
 using Nereyiz.Api.Models;
 
@@ -21,9 +22,27 @@ public class RunsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Start(StartRunRequest request)
     {
+        // playerId gönderilmezse Guid'in boş değeri (00000000-...) gelir.
+        if (request.PlayerId == Guid.Empty)
+        {
+            return BadRequest(new { error = "player_required" });
+        }
+
         if (!GameRules.IsValid(request.Mode, request.Kind, request.Region))
         {
             return BadRequest(new { error = request.Mode is GameRules.Daily or GameRules.Typing ? "bad_quiz" : "bad_mode" });
+        }
+
+        var now = DateTime.UtcNow;
+
+        // Aynı oyuncu bir dakikada en fazla 15 oyun başlatabilir.
+        var recentRuns = await _db.GameRuns
+            .CountAsync(r => r.PlayerId == request.PlayerId && r.StartedAt > now.AddMinutes(-1));
+
+        if (recentRuns >= GameRules.MaxRunsPerMinute)
+        {
+            // 429 Too Many Requests: "çok sık istek gönderiyorsun, biraz bekle."
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "too_many_runs" });
         }
 
         var isTyping = request.Mode == GameRules.Typing;
@@ -31,14 +50,26 @@ public class RunsController : ControllerBase
         var run = new GameRun
         {
             Id = Guid.NewGuid(),
+            PlayerId = request.PlayerId,
             Mode = request.Mode,
             Kind = isTyping ? request.Kind : null,     // Günlük modda tür ve bölge yok.
             Region = isTyping ? request.Region : null,
-            StartedAt = DateTime.UtcNow // Saati oyuncu değil, sunucu yazar.
+            Day = isTyping ? null : GameRules.TodayInTurkey(now),
+            StartedAt = now // Saati oyuncu değil, sunucu yazar.
         };
 
         _db.GameRuns.Add(run);
-        await _db.SaveChangesAsync();
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Veritabanındaki benzersizlik kuralı (PlayerId + Day) ihlal edildi:
+            // bu oyuncu bugünün günlük oyununu zaten başlatmış.
+            return Conflict(new { error = "daily_played" });
+        }
 
         // 201 Created: "yeni bir kayıt oluşturdum, adresi de şu."
         return CreatedAtAction(nameof(GetById), new { id = run.Id }, run);

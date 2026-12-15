@@ -9,6 +9,8 @@ public static class GameRules
     public const string Daily = "daily";   // Günün 10 sorusu
     public const string Typing = "typing"; // Bir bölgedeki ülkeleri yazma
 
+    public const int MaxRunsPerMinute = 15; // Bir oyuncunun bir dakikada başlatabileceği en fazla oyun
+
     public static readonly string[] Kinds = { "countries", "capitals", "flags" };
 
     // Bölge → (süre sınırı, ülke sayısı). Oyundaki data/meta.js değişirse burası da güncellenmeli.
@@ -22,6 +24,14 @@ public static class GameRules
         ["samerica"] = (180, 12),
         ["oceania"] = (180, 14),
     };
+
+    private static readonly TimeZoneInfo Turkey = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+
+    // Günlük oyunun günü Türkiye saatine göre değişir: gece 00:00'da (UTC 21:00) yeni gün başlar.
+    public static DateOnly TodayInTurkey(DateTime utcNow)
+    {
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, Turkey));
+    }
 
     // Başlatma isteği geçerli mi?
     public static bool IsValid(string? mode, string? kind, string? region)
