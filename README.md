@@ -74,15 +74,28 @@ dotnet tool install --global dotnet-ef
 
 `compose.yaml` ve `appsettings.Development.json` içindeki şifre yalnızca yerel geliştirme veritabanı içindir.
 
+## Canlıya alma
+
+Proje kökündeki `Dockerfile` ile derlenip herhangi bir Docker destekli serviste çalıştırılabilir. Uygulama açılırken eksik migration'ları kendisi uygular.
+
+Canlıda verilmesi gereken ortam değişkenleri:
+
+| Değişken | Açıklama |
+|---|---|
+| `ConnectionStrings__Default` | PostgreSQL bağlantısı, ör. `Host=...;Database=...;Username=...;Password=...;SSL Mode=Require` |
+| `PORT` | Dinlenecek port. Verilmezse 8080. Render gibi servisler bunu kendisi verir. |
+
+API'ye tarayıcıdan istek atabilecek siteler `appsettings.json` içindeki `AllowedOrigins` listesinde.
+
 ## Testler
 
 ```powershell
 dotnet test
 ```
 
-55 test:
+57 test:
 - **24 birim testi:** oyun kuralları, takma ad kontrolü, Türkiye saatine göre gün değişimi.
-- **31 entegrasyon testi:** API'yi bellekte başlatıp gerçek HTTP istekleri gönderir.
+- **33 entegrasyon testi:** API'yi bellekte başlatıp gerçek HTTP istekleri gönderir; tarayıcı izinleri (CORS) dahil.
 
 Entegrasyon testleri, Docker'daki PostgreSQL üzerinde ayrı bir `nereyiz_test` veritabanı kullanır ve bu veritabanını her çalıştırmada sıfırdan kurar. Bu yüzden testlerden önce `docker compose up -d` gerekir.
 
