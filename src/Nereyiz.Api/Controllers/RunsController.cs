@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Nereyiz.Api.Data;
 using Nereyiz.Api.Models;
 
@@ -75,11 +76,22 @@ public class RunsController : ControllerBase
             return BadRequest(new { error = "too_fast" });
         }
 
-        run.FinishedAt = now;
-        run.Score = request.Score;
-        await _db.SaveChangesAsync(); // EF Core değişen alanlar için UPDATE çalıştırır.
+        // "Henüz bitmemişse bitir" koşulunu veritabanının kendisine soruyoruz.
+        // Aynı anda iki istek gelse bile veritabanı satırı yalnızca birine güncelletir:
+        //   UPDATE "GameRuns" SET ... WHERE "Id" = @id AND "FinishedAt" IS NULL
+        var updated = await _db.GameRuns
+            .Where(r => r.Id == id && r.FinishedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.FinishedAt, now)
+                .SetProperty(r => r.Score, request.Score));
 
-        return Ok(new { run.Id, run.Score, usedSeconds = (int)Math.Ceiling(usedSeconds) });
+        // Hiç satır güncellenmediyse başka bir istek bizden önce bitirmiş demektir.
+        if (updated == 0)
+        {
+            return Conflict(new { error = "run_finished" });
+        }
+
+        return Ok(new { run.Id, request.Score, usedSeconds = (int)Math.Ceiling(usedSeconds) });
     }
 
     // GET /runs/{id}: tek bir oyunu getirir.
