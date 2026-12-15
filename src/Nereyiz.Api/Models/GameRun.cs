@@ -28,4 +28,13 @@ public class GameRun
 
     // Oyun bitene kadar boştur (null).
     public int? Score { get; set; }
+
+    // Sunucunun hesapladığı oyun süresi, saniye. Sıralamada eşit skorları ayırır.
+    public int? UsedSeconds { get; set; }
+
+    // Sıralamada görünecek ad. Oyuncu skorunu yayınlamazsa boş kalır.
+    public string? Nickname { get; set; }
+
+    // Skorun sıralamaya eklendiği an. Boşsa skor yayınlanmamıştır.
+    public DateTime? PublishedAt { get; set; }
 }

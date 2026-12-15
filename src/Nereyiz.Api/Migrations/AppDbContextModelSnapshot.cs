@@ -41,8 +41,15 @@ namespace Nereyiz.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Nickname")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Region")
                         .HasColumnType("text");
@@ -52,6 +59,9 @@ namespace Nereyiz.Api.Migrations
 
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("UsedSeconds")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

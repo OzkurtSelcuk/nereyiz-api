@@ -114,6 +114,21 @@ public class RunsController : ControllerBase
             return BadRequest(new { error = "too_fast" });
         }
 
+        // Takma ad gönderildiyse geçerli olmalı.
+        string? nickname = null;
+        if (request.Nickname is not null)
+        {
+            nickname = GameRules.CleanNickname(request.Nickname);
+            if (nickname is null)
+            {
+                return BadRequest(new { error = "bad_nickname" });
+            }
+        }
+
+        // 0 puanlık oyunlar sıralamaya girmez.
+        var publish = nickname is not null && request.Score > 0;
+        var savedSeconds = Math.Min((int)Math.Ceiling(usedSeconds), rules.TimeLimitSeconds);
+
         // "Henüz bitmemişse bitir" koşulunu veritabanının kendisine soruyoruz.
         // Aynı anda iki istek gelse bile veritabanı satırı yalnızca birine güncelletir:
         //   UPDATE "GameRuns" SET ... WHERE "Id" = @id AND "FinishedAt" IS NULL
@@ -121,7 +136,10 @@ public class RunsController : ControllerBase
             .Where(r => r.Id == id && r.FinishedAt == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.FinishedAt, now)
-                .SetProperty(r => r.Score, request.Score));
+                .SetProperty(r => r.Score, request.Score)
+                .SetProperty(r => r.UsedSeconds, savedSeconds)
+                .SetProperty(r => r.Nickname, publish ? nickname : null)
+                .SetProperty(r => r.PublishedAt, publish ? now : (DateTime?)null));
 
         // Hiç satır güncellenmediyse başka bir istek bizden önce bitirmiş demektir.
         if (updated == 0)
@@ -129,7 +147,54 @@ public class RunsController : ControllerBase
             return Conflict(new { error = "run_finished" });
         }
 
-        return Ok(new { run.Id, request.Score, usedSeconds = (int)Math.Ceiling(usedSeconds) });
+        return Ok(new { run.Id, request.Score, usedSeconds = savedSeconds, published = publish });
+    }
+
+    // POST /runs/{id}/publish: bitmiş ama yayınlanmamış bir skoru takma adla sıralamaya ekler.
+    [HttpPost("{id:guid}/publish")]
+    public async Task<IActionResult> Publish(Guid id, PublishRunRequest request)
+    {
+        var run = await _db.GameRuns.FindAsync(id);
+
+        if (run is null)
+        {
+            return NotFound(new { error = "run_not_found" });
+        }
+
+        if (run.FinishedAt is null)
+        {
+            return Conflict(new { error = "run_not_finished" });
+        }
+
+        if (DateTime.UtcNow - run.FinishedAt > GameRules.PublishWindow)
+        {
+            return BadRequest(new { error = "run_expired" });
+        }
+
+        if (run.Score is null or <= 0)
+        {
+            return BadRequest(new { error = "bad_score" });
+        }
+
+        var nickname = GameRules.CleanNickname(request.Nickname);
+        if (nickname is null)
+        {
+            return BadRequest(new { error = "bad_nickname" });
+        }
+
+        // Bitirmedeki gibi: aynı skor aynı anda iki kez yayınlanamaz.
+        var updated = await _db.GameRuns
+            .Where(r => r.Id == id && r.PublishedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Nickname, nickname)
+                .SetProperty(r => r.PublishedAt, DateTime.UtcNow));
+
+        if (updated == 0)
+        {
+            return Conflict(new { error = "already_published" });
+        }
+
+        return Ok(new { run.Id, nickname, published = true });
     }
 
     // GET /runs/{id}: tek bir oyunu getirir.

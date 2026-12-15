@@ -10,6 +10,8 @@ public static class GameRules
     public const string Typing = "typing"; // Bir bölgedeki ülkeleri yazma
 
     public const int MaxRunsPerMinute = 15; // Bir oyuncunun bir dakikada başlatabileceği en fazla oyun
+    public const int MaxNicknameLength = 20;
+    public static readonly TimeSpan PublishWindow = TimeSpan.FromHours(1); // Bitmiş oyun bu süre içinde yayınlanabilir
 
     public static readonly string[] Kinds = { "countries", "capitals", "flags" };
 
@@ -33,6 +35,13 @@ public static class GameRules
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, Turkey));
     }
 
+    // Takma adın başındaki ve sonundaki boşlukları siler. Geçersizse null döner.
+    public static string? CleanNickname(string? nickname)
+    {
+        var trimmed = nickname?.Trim();
+        return string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxNicknameLength ? null : trimmed;
+    }
+
     // Başlatma isteği geçerli mi?
     public static bool IsValid(string? mode, string? kind, string? region)
     {
@@ -46,12 +55,14 @@ public static class GameRules
     }
 
     // Kaydedilmiş bir oyunun kuralları. Oyun başlarken doğrulandığı için burada geçerli kabul ediyoruz.
-    public static RunRules For(GameRun run)
+    public static RunRules For(GameRun run) => For(run.Mode, run.Region);
+
+    public static RunRules For(string mode, string? region)
     {
-        if (run.Mode == Typing)
+        if (mode == Typing)
         {
-            var region = Regions[run.Region!];
-            return new RunRules(region.TimeLimit, region.Countries, 0.5);
+            var r = Regions[region!];
+            return new RunRules(r.TimeLimit, r.Countries, 0.5);
         }
 
         return new RunRules(1800, 10, 1.0);

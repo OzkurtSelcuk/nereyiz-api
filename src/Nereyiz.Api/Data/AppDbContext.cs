@@ -26,5 +26,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GameRun>()
             .HasIndex(r => new { r.PlayerId, r.Day })
             .IsUnique();
+
+        // Takma ad veritabanında da en fazla 20 karakter olabilir.
+        modelBuilder.Entity<GameRun>()
+            .Property(r => r.Nickname)
+            .HasMaxLength(GameRules.MaxNicknameLength);
     }
 }
