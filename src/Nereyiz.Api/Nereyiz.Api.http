@@ -1,6 +1,36 @@
-@Nereyiz.Api_HostAddress = http://localhost:5289
+# Örnek istekler. VS Code'da "REST Client" eklentisiyle her isteğin üstündeki "Send Request" yazısına tıklanarak gönderilir.
+# Önce "dotnet run" ile API'yi başlat.
 
-GET {{Nereyiz.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+@host = http://localhost:5289
+@player = 11111111-1111-1111-1111-111111111111
 
-###
+### Sağlık kontrolü
+GET {{host}}/health
+
+### Günlük oyunu başlat (oyuncu başına günde bir kez)
+POST {{host}}/runs
+Content-Type: application/json
+
+{ "playerId": "{{player}}", "mode": "daily" }
+
+### Yazma oyunu başlat
+# @name typing
+POST {{host}}/runs
+Content-Type: application/json
+
+{ "playerId": "{{player}}", "mode": "typing", "kind": "flags", "region": "europe" }
+
+### Oyunu bitir ve skoru takma adla yayınla (oyunu başlattıktan birkaç saniye sonra gönder)
+POST {{host}}/runs/{{typing.response.body.id}}/finish
+Content-Type: application/json
+
+{ "score": 3, "nickname": "Selçuk" }
+
+### Oyunu getir
+GET {{host}}/runs/{{typing.response.body.id}}
+
+### Yazma sıralaması
+GET {{host}}/leaderboards/typing?kind=flags&region=europe
+
+### Bugünün günlük sıralaması
+GET {{host}}/leaderboards/daily
