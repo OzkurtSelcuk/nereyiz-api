@@ -11,11 +11,13 @@ namespace Nereyiz.Api.Controllers;
 public class RunsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly TimeProvider _time;
 
-    // ASP.NET, AppDbContext'i Program.cs'teki AddDbContext sayesinde buraya kendisi verir.
-    public RunsController(AppDbContext db)
+    // ASP.NET, AppDbContext'i ve saati Program.cs'teki kayıtlar sayesinde buraya kendisi verir.
+    public RunsController(AppDbContext db, TimeProvider time)
     {
         _db = db;
+        _time = time;
     }
 
     // POST /runs: yeni bir oyun başlatır.
@@ -33,7 +35,7 @@ public class RunsController : ControllerBase
             return BadRequest(new { error = request.Mode is GameRules.Daily or GameRules.Typing ? "bad_quiz" : "bad_mode" });
         }
 
-        var now = DateTime.UtcNow;
+        var now = _time.GetUtcNow().UtcDateTime;
 
         // Aynı oyuncu bir dakikada en fazla 15 oyun başlatabilir.
         var recentRuns = await _db.GameRuns
@@ -95,7 +97,7 @@ public class RunsController : ControllerBase
         }
 
         var rules = GameRules.For(run); // Süre sınırı ve en yüksek skor oyunun moduna göre değişir.
-        var now = DateTime.UtcNow;
+        var now = _time.GetUtcNow().UtcDateTime;
         var usedSeconds = (now - run.StartedAt).TotalSeconds; // Süreyi sunucu hesaplar.
 
         if (usedSeconds > rules.TimeLimitSeconds + GraceSeconds)
@@ -166,7 +168,9 @@ public class RunsController : ControllerBase
             return Conflict(new { error = "run_not_finished" });
         }
 
-        if (DateTime.UtcNow - run.FinishedAt > GameRules.PublishWindow)
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        if (now - run.FinishedAt > GameRules.PublishWindow)
         {
             return BadRequest(new { error = "run_expired" });
         }
@@ -187,7 +191,7 @@ public class RunsController : ControllerBase
             .Where(r => r.Id == id && r.PublishedAt == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Nickname, nickname)
-                .SetProperty(r => r.PublishedAt, DateTime.UtcNow));
+                .SetProperty(r => r.PublishedAt, now));
 
         if (updated == 0)
         {

@@ -15,10 +15,12 @@ public class LeaderboardsController : ControllerBase
     private const int MaxLimit = 100;
 
     private readonly AppDbContext _db;
+    private readonly TimeProvider _time;
 
-    public LeaderboardsController(AppDbContext db)
+    public LeaderboardsController(AppDbContext db, TimeProvider time)
     {
         _db = db;
+        _time = time;
     }
 
     // GET /leaderboards/typing?kind=flags&region=europe
@@ -58,7 +60,7 @@ public class LeaderboardsController : ControllerBase
     [HttpGet("daily")]
     public async Task<IActionResult> Daily(DateOnly? day, int limit = DefaultLimit)
     {
-        var selectedDay = day ?? GameRules.TodayInTurkey(DateTime.UtcNow);
+        var selectedDay = day ?? GameRules.TodayInTurkey(_time.GetUtcNow().UtcDateTime);
         limit = Math.Clamp(limit, 1, MaxLimit);
 
         var entries = await _db.GameRuns

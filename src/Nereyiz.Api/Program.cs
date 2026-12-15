@@ -7,6 +7,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
+// Saat: kod "şu an"ı DateTime.UtcNow yerine buradan okur.
+// Testler bunu sahte bir saatle değiştirip zamanı ileri sarabilir.
+builder.Services.AddSingleton(TimeProvider.System);
+
 // Veritabanı: bağlantı bilgisi appsettings dosyasındaki "Default" ayarından okunur.
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
@@ -28,3 +32,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Testlerin uygulamayı başlatabilmesi için Program sınıfını dışarıya açıyoruz.
+public partial class Program { }
