@@ -1,0 +1,39 @@
+# Her push ve pull request'te birim ve entegrasyon testlerini çalıştırır.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: dotnet test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Entegrasyon testleri localhost:5432'deki PostgreSQL'e bağlanır ve kendi
+      # nereyiz_test veritabanını kurar. Bilgiler compose.yaml'daki geliştirme
+      # veritabanıyla aynıdır; yalnızca bu geçici test sunucusu içindir.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: nereyiz
+          POSTGRES_PASSWORD: nereyiz_dev
+          POSTGRES_DB: nereyiz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nereyiz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test --configuration Release
