@@ -1,5 +1,7 @@
 # Nereyiz Score API
 
+[![Tests](https://github.com/OzkurtSelcuk/nereyiz-api/actions/workflows/tests.yml/badge.svg)](https://github.com/OzkurtSelcuk/nereyiz-api/actions/workflows/tests.yml)
+
 [Nereyiz?](https://github.com/OzkurtSelcuk/nereyiz) coğrafya oyununun skorlarını kaydeden ve sıralamaları sunan REST API.
 
 Oyunda skorlar şu an Supabase'deki SQL fonksiyonlarıyla kaydediliyor. Bu proje aynı işi ASP.NET Core ile yazılmış ayrı bir sunucuya taşıyor. Amaç, hile yapılmış skorların sıralamaya girmesini sunucu tarafında engellemek: oyunun ne kadar sürdüğünü oyuncu değil sunucu ölçüyor ve imkânsız derecede hızlı bitirilen oyunları reddediyor.
