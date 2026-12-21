@@ -9,6 +9,8 @@ namespace Nereyiz.Api.Controllers;
 // o da eşitse skorunu daha önce yayınlayan öne geçer.
 [ApiController]
 [Route("leaderboards")]
+[Tags("Sıralamalar")]
+[Produces("application/json")]
 public class LeaderboardsController : ControllerBase
 {
     private const int DefaultLimit = 50;
@@ -26,11 +28,18 @@ public class LeaderboardsController : ControllerBase
     // GET /leaderboards/typing?kind=flags&region=europe
     // Her oyuncunun o bölgedeki yalnızca en iyi skoru listelenir.
     [HttpGet("typing")]
+    [EndpointSummary("Yazma oyunlarının sıralaması")]
+    [EndpointDescription("""
+        Bir tür ve bölge için her oyuncunun yalnızca en iyi skorunu listeler. Sıralama: yüksek skor, eşitse kısa süre,
+        o da eşitse önce yayınlanan. Örnek: `kind=flags`, `region=europe`. `limit` 1 ile 100 arasındadır (varsayılan 50).
+        """)]
+    [ProducesResponseType<TypingLeaderboardResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Typing(string kind, string region, int limit = DefaultLimit)
     {
         if (!GameRules.IsValid(GameRules.Typing, kind, region))
         {
-            return BadRequest(new { error = "bad_quiz" });
+            return BadRequest(new ErrorResponse("bad_quiz"));
         }
 
         limit = Math.Clamp(limit, 1, MaxLimit);
@@ -52,12 +61,15 @@ public class LeaderboardsController : ControllerBase
             """).ToListAsync();
 
         var total = GameRules.For(GameRules.Typing, region).TotalQuestions;
-        return Ok(new { kind, region, total, entries = WithRank(entries) });
+        return Ok(new TypingLeaderboardResponse(kind, region, total, WithRank(entries)));
     }
 
     // GET /leaderboards/daily?day=2026-12-15  (day verilmezse bugün)
     // Günlük oyun zaten oyuncu başına bir kez oynanabildiği için burada LINQ yeterli.
     [HttpGet("daily")]
+    [EndpointSummary("Günlük oyunun sıralaması")]
+    [EndpointDescription("`day` verilmezse Türkiye saatine göre bugünün sıralaması gelir. Örnek: `day=2026-12-15`.")]
+    [ProducesResponseType<DailyLeaderboardResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Daily(DateOnly? day, int limit = DefaultLimit)
     {
         var selectedDay = day ?? GameRules.TodayInTurkey(_time.GetUtcNow().UtcDateTime);
@@ -72,12 +84,12 @@ public class LeaderboardsController : ControllerBase
             .Select(r => new LeaderboardEntry(r.Nickname!, r.Score!.Value, r.UsedSeconds!.Value, r.PublishedAt!.Value))
             .ToListAsync();
 
-        return Ok(new { day = selectedDay, total = GameRules.For(GameRules.Daily, null).TotalQuestions, entries = WithRank(entries) });
+        return Ok(new DailyLeaderboardResponse(selectedDay, GameRules.For(GameRules.Daily, null).TotalQuestions, WithRank(entries)));
     }
 
     // Listeye sıra numarası ekler: 1, 2, 3...
-    private static IEnumerable<object> WithRank(List<LeaderboardEntry> entries)
+    private static IEnumerable<RankedEntry> WithRank(List<LeaderboardEntry> entries)
     {
-        return entries.Select((e, i) => new { rank = i + 1, e.Nickname, e.Score, e.UsedSeconds, e.PublishedAt });
+        return entries.Select((e, i) => new RankedEntry(i + 1, e.Nickname, e.Score, e.UsedSeconds, e.PublishedAt));
     }
 }

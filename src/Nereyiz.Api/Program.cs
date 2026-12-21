@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
 using Nereyiz.Api.Data;
+using Swashbuckle.AspNetCore.SwaggerUI;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,7 +32,21 @@ builder.Services.AddCors(options =>
         .WithMethods("GET", "POST")
         .WithHeaders("Content-Type")));
 
-builder.Services.AddOpenApi();
+// OpenAPI: API'nin tüm uç noktalarını, isteklerini ve cevaplarını anlatan makine okunur belge (/openapi/v1.json).
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info = new OpenApiInfo
+    {
+        Title = "Nereyiz Score API",
+        Version = "v1",
+        Description = "Nereyiz? coğrafya oyununun skorlarını kaydeden ve sıralamaları sunan REST API. " +
+                      "Bir oyun POST /runs ile başlar, POST /runs/{id}/finish ile biter; süreyi sunucu ölçer."
+    };
+    // Sunucu adresini belgeye yazmıyoruz: Swagger sayfası istekleri açıldığı adrese gönderir.
+    // (Render'da uygulama bir vekil sunucunun arkasında çalıştığı için kendi adresini http sanabilir.)
+    document.Servers = [];
+    return Task.CompletedTask;
+}));
 
 var app = builder.Build();
 
@@ -41,12 +57,25 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 }
 
-if (app.Environment.IsDevelopment())
+// API belgesi ve onu okunur hale getiren Swagger sayfası (/swagger) canlıda da açık.
+app.MapOpenApi();
+app.UseSwaggerUI(options =>
 {
-    app.MapOpenApi();
-}
+    options.SwaggerEndpoint("/openapi/v1.json", "Nereyiz Score API v1");
+    options.DocumentTitle = "Nereyiz Score API";
+
+    // Canlıda sayfadan yalnızca okuma (GET) istekleri denenebilir. Skor yazan istekler belgelenir
+    // ama sayfadan gönderilemez; böylece ziyaretçiler gerçek sıralamaya kolayca deneme skoru yazamaz.
+    if (!app.Environment.IsDevelopment())
+    {
+        options.SupportedSubmitMethods(SubmitMethod.Get);
+    }
+});
 
 app.UseCors();
+
+// API'nin ana adresini açan kişi doğrudan belgeyi görsün.
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapControllers();
 

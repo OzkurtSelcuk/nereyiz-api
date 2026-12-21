@@ -4,9 +4,11 @@
 
 [Nereyiz?](https://github.com/OzkurtSelcuk/nereyiz) coğrafya oyununun skorlarını kaydeden ve sıralamaları sunan REST API.
 
-Oyunda skorlar şu an Supabase'deki SQL fonksiyonlarıyla kaydediliyor. Bu proje aynı işi ASP.NET Core ile yazılmış ayrı bir sunucuya taşıyor. Amaç, hile yapılmış skorların sıralamaya girmesini sunucu tarafında engellemek: oyunun ne kadar sürdüğünü oyuncu değil sunucu ölçüyor ve imkânsız derecede hızlı bitirilen oyunları reddediyor.
+Oyunun skorları önceden Supabase'deki SQL fonksiyonlarıyla kaydediliyordu. Bu proje aynı işi ASP.NET Core ile yazılmış ayrı bir sunucuya taşıdı; oyun artık canlıda bu API'yi kullanıyor. Amaç, hile yapılmış skorların sıralamaya girmesini sunucu tarafında engellemek: oyunun ne kadar sürdüğünü oyuncu değil sunucu ölçüyor ve imkânsız derecede hızlı bitirilen oyunları reddediyor.
 
-**Kullanılanlar:** C#, ASP.NET Core 9, Entity Framework Core, PostgreSQL, Docker, xUnit
+**Kullanılanlar:** C#, ASP.NET Core 9, Entity Framework Core, PostgreSQL, Docker, xUnit, OpenAPI (Swagger), GitHub Actions
+
+**API belgesi (canlı):** https://nereyiz-api.onrender.com/swagger. Tüm uç noktalar, istek ve cevap alanları ve hata kodları burada. Sayfadan okuma istekleri (sıralamalar) denenebilir; skor yazan istekler belgelenir ama gerçek sıralamaya deneme skoru girmesin diye canlıda sayfadan gönderilemez.
 
 ## Nasıl çalışır?
 
@@ -42,7 +44,7 @@ Sıralamada yüksek skor önde gelir. Skorlar eşitse daha kısa sürede bitiren
 
 Hatalı isteklerde cevap `{ "error": "too_fast" }` biçimindedir ve uygun HTTP durum koduyla döner. Örneğin hatalı istek için 400, kayıt bulunamadığında 404, oyun zaten bitirilmişse 409, çok sık istekte 429.
 
-Örnek isteklerin hepsi [`Nereyiz.Api.http`](src/Nereyiz.Api/Nereyiz.Api.http) dosyasında.
+Örnek isteklerin hepsi [`Nereyiz.Api.http`](src/Nereyiz.Api/Nereyiz.Api.http) dosyasında. Ayrıntılı belge Swagger sayfasında: yerelde http://localhost:5289/swagger, canlıda yukarıdaki adres. Belgenin kendisi (OpenAPI) `/openapi/v1.json` adresinde.
 
 ## Öne çıkan kararlar
 
@@ -95,9 +97,11 @@ API'ye tarayıcıdan istek atabilecek siteler `appsettings.json` içindeki `Allo
 dotnet test
 ```
 
-57 test:
+61 test:
 - **24 birim testi:** oyun kuralları, takma ad kontrolü, Türkiye saatine göre gün değişimi.
-- **33 entegrasyon testi:** API'yi bellekte başlatıp gerçek HTTP istekleri gönderir; tarayıcı izinleri (CORS) dahil.
+- **37 entegrasyon testi:** API'yi bellekte başlatıp gerçek HTTP istekleri gönderir; tarayıcı izinleri (CORS) ve API belgesinin (OpenAPI/Swagger) açık olması dahil.
+
+Testler her push'ta GitHub Actions'ta da çalışır; orada geçici bir PostgreSQL açılır.
 
 Entegrasyon testleri, Docker'daki PostgreSQL üzerinde ayrı bir `nereyiz_test` veritabanı kullanır ve bu veritabanını her çalıştırmada sıfırdan kurar. Bu yüzden testlerden önce `docker compose up -d` gerekir.
 
@@ -112,11 +116,12 @@ src/Nereyiz.Api/
 tests/Nereyiz.Api.Tests/
 ├── GameRulesTests.cs      Birim testleri
 ├── RunsTests.cs           Oyun endpoint'lerinin testleri
-└── LeaderboardsTests.cs   Sıralama testleri
+├── LeaderboardsTests.cs   Sıralama testleri
+├── CorsTests.cs           Tarayıcı izinleri
+└── OpenApiTests.cs        API belgesi ve Swagger sayfası
 ```
 
 ## Sınırlar ve sonraki adımlar
 
 - Oyuncu kimliği tarayıcının ürettiği anonim bir kimlik. Biri her istekte yeni bir kimlik üreterek oyuncu başına sınırları aşabilir. Bunun kalıcı çözümü giriş sistemi.
 - Yarım bırakılan eski oyun kayıtları henüz silinmiyor.
-- Sırada: canlı sunucuya almak ve Nereyiz'in bu API'yi kullanması.

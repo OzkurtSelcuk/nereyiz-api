@@ -8,6 +8,8 @@ namespace Nereyiz.Api.Controllers;
 
 [ApiController]
 [Route("runs")]
+[Tags("Oyunlar")]
+[Produces("application/json")]
 public class RunsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -22,17 +24,30 @@ public class RunsController : ControllerBase
 
     // POST /runs: yeni bir oyun başlatır.
     [HttpPost]
+    [EndpointSummary("Yeni oyun başlatır")]
+    [EndpointDescription("""
+        Sunucu bir kayıt açar ve başlangıç saatini kendisi yazar; oyun süresi daha sonra bu saate göre hesaplanır.
+        `mode` "daily" (günün 10 sorusu) ya da "typing" olabilir. "typing" için `kind` ("countries", "capitals", "flags")
+        ve `region` ("world", "europe", "asia", "africa", "namerica", "samerica", "oceania") da gerekir.
+
+        Hata kodları: `player_required`, `bad_mode`, `bad_quiz` (400), `too_many_runs` (429: dakikada en fazla 15 oyun),
+        `daily_played` (409: günlük oyun günde bir kez).
+        """)]
+    [ProducesResponseType<GameRun>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Start(StartRunRequest request)
     {
         // playerId gönderilmezse Guid'in boş değeri (00000000-...) gelir.
         if (request.PlayerId == Guid.Empty)
         {
-            return BadRequest(new { error = "player_required" });
+            return BadRequest(new ErrorResponse("player_required"));
         }
 
         if (!GameRules.IsValid(request.Mode, request.Kind, request.Region))
         {
-            return BadRequest(new { error = request.Mode is GameRules.Daily or GameRules.Typing ? "bad_quiz" : "bad_mode" });
+            return BadRequest(new ErrorResponse(request.Mode is GameRules.Daily or GameRules.Typing ? "bad_quiz" : "bad_mode"));
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
@@ -44,7 +59,7 @@ public class RunsController : ControllerBase
         if (recentRuns >= GameRules.MaxRunsPerMinute)
         {
             // 429 Too Many Requests: "çok sık istek gönderiyorsun, biraz bekle."
-            return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "too_many_runs" });
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ErrorResponse("too_many_runs"));
         }
 
         var isTyping = request.Mode == GameRules.Typing;
@@ -70,7 +85,7 @@ public class RunsController : ControllerBase
         {
             // Veritabanındaki benzersizlik kuralı (PlayerId + Day) ihlal edildi:
             // bu oyuncu bugünün günlük oyununu zaten başlatmış.
-            return Conflict(new { error = "daily_played" });
+            return Conflict(new ErrorResponse("daily_played"));
         }
 
         // 201 Created: "yeni bir kayıt oluşturdum, adresi de şu."
@@ -81,19 +96,31 @@ public class RunsController : ControllerBase
 
     // POST /runs/{id}/finish: oyunu bitirir ve skoru kaydeder.
     [HttpPost("{id:guid}/finish")]
+    [EndpointSummary("Oyunu bitirir ve skoru kaydeder")]
+    [EndpointDescription("""
+        Süreyi sunucu hesaplar; istemcinin gönderdiği süreye güvenilmez. `nickname` verilirse ve skor 0'dan büyükse
+        skor hemen sıralamaya eklenir. Aynı oyun yalnızca bir kez bitirilebilir (aynı anda gelen istekler dahil).
+
+        Hata kodları: `run_not_found` (404), `run_finished` (409), `run_expired` (400: süre sınırı aşıldı),
+        `bad_score` (400), `too_fast` (400: cevaplar insanın verebileceğinden hızlı), `bad_nickname` (400).
+        """)]
+    [ProducesResponseType<FinishRunResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Finish(Guid id, FinishRunRequest request)
     {
         var run = await _db.GameRuns.FindAsync(id);
 
         if (run is null)
         {
-            return NotFound(new { error = "run_not_found" });
+            return NotFound(new ErrorResponse("run_not_found"));
         }
 
         // 409 Conflict: "bu istek kaydın şu anki durumuyla çelişiyor."
         if (run.FinishedAt is not null)
         {
-            return Conflict(new { error = "run_finished" });
+            return Conflict(new ErrorResponse("run_finished"));
         }
 
         var rules = GameRules.For(run); // Süre sınırı ve en yüksek skor oyunun moduna göre değişir.
@@ -102,18 +129,18 @@ public class RunsController : ControllerBase
 
         if (usedSeconds > rules.TimeLimitSeconds + GraceSeconds)
         {
-            return BadRequest(new { error = "run_expired" });
+            return BadRequest(new ErrorResponse("run_expired"));
         }
 
         if (request.Score < 0 || request.Score > rules.TotalQuestions)
         {
-            return BadRequest(new { error = "bad_score" });
+            return BadRequest(new ErrorResponse("bad_score"));
         }
 
         // Örnek: 10 doğru cevap 4 saniyede verilemez.
         if (usedSeconds < request.Score * rules.MinSecondsPerAnswer)
         {
-            return BadRequest(new { error = "too_fast" });
+            return BadRequest(new ErrorResponse("too_fast"));
         }
 
         // Takma ad gönderildiyse geçerli olmalı.
@@ -123,7 +150,7 @@ public class RunsController : ControllerBase
             nickname = GameRules.CleanNickname(request.Nickname);
             if (nickname is null)
             {
-                return BadRequest(new { error = "bad_nickname" });
+                return BadRequest(new ErrorResponse("bad_nickname"));
             }
         }
 
@@ -146,44 +173,55 @@ public class RunsController : ControllerBase
         // Hiç satır güncellenmediyse başka bir istek bizden önce bitirmiş demektir.
         if (updated == 0)
         {
-            return Conflict(new { error = "run_finished" });
+            return Conflict(new ErrorResponse("run_finished"));
         }
 
-        return Ok(new { run.Id, request.Score, usedSeconds = savedSeconds, published = publish });
+        return Ok(new FinishRunResponse(run.Id, request.Score, savedSeconds, publish));
     }
 
     // POST /runs/{id}/publish: bitmiş ama yayınlanmamış bir skoru takma adla sıralamaya ekler.
     [HttpPost("{id:guid}/publish")]
+    [EndpointSummary("Bitmiş bir skoru sıralamaya ekler")]
+    [EndpointDescription("""
+        Oyun bitince takma ad verilmediyse skor, bitişten sonraki 1 saat içinde bu adresle yayınlanabilir.
+
+        Hata kodları: `run_not_found` (404), `run_not_finished` (409), `already_published` (409),
+        `run_expired` (400), `bad_score` (400), `bad_nickname` (400).
+        """)]
+    [ProducesResponseType<PublishRunResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Publish(Guid id, PublishRunRequest request)
     {
         var run = await _db.GameRuns.FindAsync(id);
 
         if (run is null)
         {
-            return NotFound(new { error = "run_not_found" });
+            return NotFound(new ErrorResponse("run_not_found"));
         }
 
         if (run.FinishedAt is null)
         {
-            return Conflict(new { error = "run_not_finished" });
+            return Conflict(new ErrorResponse("run_not_finished"));
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
 
         if (now - run.FinishedAt > GameRules.PublishWindow)
         {
-            return BadRequest(new { error = "run_expired" });
+            return BadRequest(new ErrorResponse("run_expired"));
         }
 
         if (run.Score is null or <= 0)
         {
-            return BadRequest(new { error = "bad_score" });
+            return BadRequest(new ErrorResponse("bad_score"));
         }
 
         var nickname = GameRules.CleanNickname(request.Nickname);
         if (nickname is null)
         {
-            return BadRequest(new { error = "bad_nickname" });
+            return BadRequest(new ErrorResponse("bad_nickname"));
         }
 
         // Bitirmedeki gibi: aynı skor aynı anda iki kez yayınlanamaz.
@@ -195,14 +233,17 @@ public class RunsController : ControllerBase
 
         if (updated == 0)
         {
-            return Conflict(new { error = "already_published" });
+            return Conflict(new ErrorResponse("already_published"));
         }
 
-        return Ok(new { run.Id, nickname, published = true });
+        return Ok(new PublishRunResponse(run.Id, nickname, true));
     }
 
     // GET /runs/{id}: tek bir oyunu getirir.
     [HttpGet("{id:guid}")]
+    [EndpointSummary("Tek bir oyunu getirir")]
+    [ProducesResponseType<GameRun>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id)
     {
         var run = await _db.GameRuns.FindAsync(id);
